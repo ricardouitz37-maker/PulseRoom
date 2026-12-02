@@ -277,3 +277,12 @@ class _HomePageState extends State<HomePage> {
             destinations: const [
               NavigationDestination(icon: Icon(Icons.home), label: 'Inicio'),
               NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+              NavigationDestination(icon: Icon(Icons.library_music), label: 'Biblioteca'),
+              NavigationDestination(icon: Icon(Icons.people), label: 'Amigos'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

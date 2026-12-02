@@ -134,7 +134,7 @@ class _HomePageState extends State<HomePage> {
       } catch (_) {}
 
       url ??= await _getPipedAudioUrl(v.id.value);
-      if (url == null) throw 'No se encontró enlace de audio disponible';
+      if (url == null) throw 'No se encontro enlace de audio';
 
       await _player.setUrl(url);
       await _player.play();
@@ -179,7 +179,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 24),
           const Text('Sonando ahora', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          Text(_current == null ? 'Busca una canción para empezar.' : '${_current!.title} - ${_current!.author}'),
+          Text(_current == null ? 'Busca una cancion para empezar.' : '${_current!.title} - ${_current!.author}'),
         ],
       ),
       Column(
@@ -191,7 +191,7 @@ class _HomePageState extends State<HomePage> {
               textInputAction: TextInputAction.search,
               onSubmitted: _search,
               decoration: InputDecoration(
-                hintText: 'Buscar canción o artista...',
+                hintText: 'Buscar cancion o artista...',
                 filled: true,
                 fillColor: const Color(0xFF161622),
                 prefixIcon: Icon(Icons.search, color: c),
@@ -223,7 +223,7 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       _favs.isEmpty
-          ? const Center(child: Text('Guarda canciones tocando el corazón.'))
+          ? const Center(child: Text('Guarda canciones tocando el corazon.'))
           : ListView.builder(
               itemCount: _favs.length,
               itemBuilder: (_, i) => ListTile(
@@ -276,3 +276,4 @@ class _HomePageState extends State<HomePage> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: const [
               NavigationDestination(icon: Icon(Icons.home), label: 'Inicio'),
+              NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),

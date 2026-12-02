@@ -128,7 +128,7 @@ class _HomePageState extends State<HomePage> {
           v.id,
           ytClients: [YoutubeApiClient.androidVr],
         );
-        final mp4Streams = m.audioOnly.where((s) => s.container == StreamContainer.mp4);
+        final mp4Streams = m.audioOnly.where((s) => s.container.name == 'mp4');
         final info = mp4Streams.isNotEmpty ? mp4Streams.withHighestBitrate() : m.audioOnly.withHighestBitrate();
         url = info.url.toString();
       } catch (_) {}

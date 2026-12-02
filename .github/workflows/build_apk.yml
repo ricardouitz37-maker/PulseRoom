@@ -22,6 +22,7 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --org com.ricardo.pulseroom --project-name pulseroom --platforms=android .
           fi
+          sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><application/' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter build apk --release
       - name: Subir APK listo

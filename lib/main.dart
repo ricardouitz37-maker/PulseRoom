@@ -6,17 +6,12 @@ void main() => runApp(const PulseRoomApp());
 
 class PulseRoomApp extends StatefulWidget {
   const PulseRoomApp({super.key});
-
   @override
   State<PulseRoomApp> createState() => _PulseRoomAppState();
 }
 
 class _PulseRoomAppState extends State<PulseRoomApp> {
-  Color _accentColor = const Color(0xFF8B5CF6);
-
-  void _changeColor(Color color) {
-    setState(() => _accentColor = color);
-  }
+  Color _accent = const Color(0xFF8B5CF6);
 
   @override
   Widget build(BuildContext context) {
@@ -25,59 +20,49 @@ class _PulseRoomAppState extends State<PulseRoomApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: const Color(0xFF0A0A0F),
-        colorScheme: ColorScheme.dark(
-          primary: _accentColor,
-          secondary: _accentColor,
-        ),
+        colorScheme: ColorScheme.dark(primary: _accent, secondary: _accent),
       ),
-      home: MainScreen(
-        accentColor: _accentColor,
-        onColorChanged: _changeColor,
+      home: HomePage(
+        accent: _accent,
+        onTheme: (c) => setState(() => _accent = c),
       ),
     );
   }
 }
 
-class MainScreen extends StatefulWidget {
-  final Color accentColor;
-  final ValueChanged<Color> onColorChanged;
-
-  const MainScreen({
-    super.key,
-    required this.accentColor,
-    required this.onColorChanged,
-  });
-
+class HomePage extends StatefulWidget {
+  final Color accent;
+  final ValueChanged<Color> onTheme;
+  const HomePage({super.key, required this.accent, required this.onTheme});
   @override
-  State<MainScreen> createState() => _MainScreenState();
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _MainScreenState extends State<MainScreen> {
-  int _selectedIndex = 1; // Inicia en Buscar para probar ya
-  final YoutubeExplode _yt = YoutubeExplode();
-  final AudioPlayer _player = AudioPlayer();
-  final TextEditingController _searchCtrl = TextEditingController();
-
+class _HomePageState extends State<HomePage> {
+  int _tab = 1;
+  final _yt = YoutubeExplode();
+  final _player = AudioPlayer();
+  final _ctrl = TextEditingController();
   List<Video> _results = [];
-  final List<Video> _playlist = [];
-  Video? _currentSong;
-  bool _isLoadingSearch = false;
-  bool _isLoadingAudio = false;
-  bool _isPlaying = false;
-  Duration _position = Duration.zero;
-  Duration _duration = Duration.zero;
+  final List<Video> _favs = [];
+  Video? _current;
+  bool _searching = false;
+  bool _loadingAudio = false;
+  bool _playing = false;
+  Duration _pos = Duration.zero;
+  Duration _dur = Duration.zero;
 
   @override
   void initState() {
     super.initState();
-    _player.playerStateStream.listen((state) {
-      if (mounted) setState(() => _isPlaying = state.playing);
+    _player.playerStateStream.listen((s) {
+      if (mounted) setState(() => _playing = s.playing);
     });
-    _player.positionStream.listen((pos) {
-      if (mounted) setState(() => _position = pos);
+    _player.positionStream.listen((p) {
+      if (mounted) setState(() => _pos = p);
     });
-    _player.durationStream.listen((dur) {
-      if (mounted && dur != null) setState(() => _duration = dur);
+    _player.durationStream.listen((d) {
+      if (mounted && d != null) setState(() => _dur = d);
     });
   }
 
@@ -85,155 +70,111 @@ class _MainScreenState extends State<MainScreen> {
   void dispose() {
     _yt.close();
     _player.dispose();
-    _searchCtrl.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
-  Future<void> _searchSongs(String query) async {
-    if (query.trim().isEmpty) return;
-    setState(() => _isLoadingSearch = true);
+  Future<void> _search(String q) async {
+    if (q.trim().isEmpty) return;
+    setState(() => _searching = true);
     try {
-      final searchList = await _yt.search.search('$query audio');
-      setState(() {
-        _results = searchList.take(15).toList();
-      });
+      final list = await _yt.search.search('$q audio');
+      if (mounted) setState(() => _results = list.take(15).toList());
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al buscar: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isLoadingSearch = false);
+      if (mounted) setState(() => _searching = false);
     }
   }
 
-  Future<void> _playVideo(Video video) async {
+  Future<void> _play(Video v) async {
     setState(() {
-      _currentSong = video;
-      _isLoadingAudio = true;
+      _current = v;
+      _loadingAudio = true;
     });
     try {
-      final manifest = await _yt.videos.streamsClient.getManifest(video.id);
-      final audioInfo = manifest.audioOnly.withHighestBitrate();
-      await _player.setUrl(audioInfo.url.toString());
+      final m = await _yt.videos.streamsClient.getManifest(v.id);
+      await _player.setUrl(m.audioOnly.withHighestBitrate().url.toString());
       await _player.play();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo reproducir: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error audio: $e')));
       }
     } finally {
-      if (mounted) setState(() => _isLoadingAudio = false);
+      if (mounted) setState(() => _loadingAudio = false);
     }
-  }
-
-  String _formatDuration(Duration d) {
-    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$mins:$secs';
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = widget.accentColor;
+    final c = widget.accent;
+    final colors = [
+      const Color(0xFF8B5CF6),
+      const Color(0xFF1DB954),
+      const Color(0xFF06B6D4),
+      const Color(0xFFF43F5E),
+      const Color(0xFFF59E0B),
+      const Color(0xFFEC4899),
+    ];
 
-    final pages = [
-      // 0: Inicio + Selector de Tema
+    final views = [
       ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Personaliza tu PulseRoom', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('Elige el color principal de tu interfaz:', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 14),
+          const Text('Color de tu interfaz', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 12,
-            children: [
-              const Color(0xFF8B5CF6), // Morado Neón
-              const Color(0xFF1DB954), // Verde Spotify
-              const Color(0xFF06B6D4), // Azul Cian
-              const Color(0xFFF43F5E), // Rojo Carmesí
-              const Color(0xFFF59E0B), // Dorado
-              const Color(0xFFEC4899), // Rosa
-            ].map((c) {
-              return GestureDetector(
-                onTap: () => widget.onColorChanged(c),
-                child: CircleAvatar(
-                  radius: 22,
-                  backgroundColor: c,
-                  child: accent == c ? const Icon(Icons.check, color: Colors.white) : null,
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 28),
-          const Text('Escuchado recientemente', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          if (_currentSong == null)
-            const Text('Aún no reproduces canciones. Ve a Buscar para poner música.', style: TextStyle(color: Colors.white54))
-          else
-            ListTile(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(_currentSong!.thumbnails.mediumResUrl, width: 52, height: 52, fit: BoxFit.cover),
+            children: colors.map((col) => GestureDetector(
+              onTap: () => widget.onTheme(col),
+              child: CircleAvatar(
+                radius: 20,
+                backgroundColor: col,
+                child: c == col ? const Icon(Icons.check, color: Colors.white) : null,
               ),
-              title: Text(_currentSong!.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(_currentSong!.author, style: const TextStyle(color: Colors.white60)),
-            ),
+            )).toList(),
+          ),
+          const SizedBox(height: 24),
+          const Text('Sonando ahora', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(_current == null ? 'Busca una canción para empezar.' : '${_current!.title} - ${_current!.author}'),
         ],
       ),
-
-      // 1: Buscar en YouTube Music
       Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.all(12),
             child: TextField(
-              controller: _searchCtrl,
+              controller: _ctrl,
               textInputAction: TextInputAction.search,
-              onSubmitted: _searchSongs,
+              onSubmitted: _search,
               decoration: InputDecoration(
-                hintText: 'Busca canciones, artistas o álbumes...',
+                hintText: 'Buscar canción o artista...',
                 filled: true,
                 fillColor: const Color(0xFF161622),
-                prefixIcon: Icon(Icons.search, color: accent),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  onPressed: () => _searchSongs(_searchCtrl.text),
-                ),
+                prefixIcon: Icon(Icons.search, color: c),
+                suffixIcon: IconButton(icon: const Icon(Icons.send), onPressed: () => _search(_ctrl.text)),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
               ),
             ),
           ),
-          if (_isLoadingSearch) LinearProgressIndicator(color: accent),
+          if (_searching) LinearProgressIndicator(color: c),
           Expanded(
             child: ListView.builder(
               itemCount: _results.length,
-              itemBuilder: (context, i) {
+              itemBuilder: (_, i) {
                 final v = _results[i];
-                final isAdded = _playlist.any((item) => item.id == v.id);
+                final saved = _favs.any((e) => e.id == v.id);
                 return ListTile(
-                  onTap: () => _playVideo(v),
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(v.thumbnails.lowResUrl, width: 54, height: 54, fit: BoxFit.cover),
-                  ),
+                  onTap: () => _play(v),
+                  leading: Image.network(v.thumbnails.lowResUrl, width: 50, height: 50, fit: BoxFit.cover),
                   title: Text(v.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${v.author} • ${_formatDuration(v.duration ?? Duration.zero)}',
-                      style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                  subtitle: Text(v.author, maxLines: 1),
                   trailing: IconButton(
-                    icon: Icon(isAdded ? Icons.favorite : Icons.favorite_border, color: isAdded ? accent : Colors.white54),
-                    onPressed: () {
-                      setState(() {
-                        if (isAdded) {
-                          _playlist.removeWhere((item) => item.id == v.id);
-                        } else {
-                          _playlist.add(v);
-                        }
-                      });
-                    },
+                    icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? c : Colors.white54),
+                    onPressed: () => setState(() => saved ? _favs.removeWhere((e) => e.id == v.id) : _favs.add(v)),
                   ),
                 );
               },
@@ -241,37 +182,67 @@ class _MainScreenState extends State<MainScreen> {
           ),
         ],
       ),
-
-      // 2: Tu Biblioteca (Playlist)
-      _playlist.isEmpty
-          ? const Center(child: Text('Toca el corazón en cualquier canción para guardarla aquí.', style: TextStyle(color: Colors.white60)))
+      _favs.isEmpty
+          ? const Center(child: Text('Guarda canciones tocando el corazón.'))
           : ListView.builder(
-              itemCount: _playlist.length,
-              itemBuilder: (context, i) {
-                final v = _playlist[i];
-                return ListTile(
-                  onTap: () => _playVideo(v),
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.network(v.thumbnails.lowResUrl, width: 50, height: 50, fit: BoxFit.cover),
-                  ),
-                  title: Text(v.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(v.author, style: const TextStyle(color: Colors.white60)),
-                  trailing: Icon(Icons.play_arrow_rounded, color: accent),
-                );
-              },
+              itemCount: _favs.length,
+              itemBuilder: (_, i) => ListTile(
+                onTap: () => _play(_favs[i]),
+                leading: Image.network(_favs[i].thumbnails.lowResUrl, width: 50, height: 50, fit: BoxFit.cover),
+                title: Text(_favs[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(_favs[i].author),
+              ),
             ),
+      const Center(child: Text('Amigos y tiempo en vivo (Etapa 3)')),
+    ];
 
-      // 3: Amigos (Preparado para Etapa 3 con Supabase)
-      Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.people_alt_rounded, size: 64, color: accent),
-              const SizedBox(height: 16),
-              const Text('Actividad de Amigos (Etapa 3)', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              const Text(
-                'Aquí verás qué escuchan tus amigos en vivo, su tiempo total de reproducción y las playlists que te compartan.',
+    return Scaffold(
+      appBar: AppBar(title: const Text('PulseRoom'), backgroundColor: Colors.transparent),
+      body: views[_tab],
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_current != null)
+            Container(
+              color: const Color(0xFF181826),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Image.network(_current!.thumbnails.lowResUrl, width: 40, height: 40, fit: BoxFit.cover),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(_current!.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      _loadingAudio
+                          ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: c))
+                          : IconButton(
+                              icon: Icon(_playing ? Icons.pause_circle : Icons.play_circle, size: 34, color: c),
+                              onPressed: () => _playing ? _player.pause() : _player.play(),
+                            ),
+                    ],
+                  ),
+                  Slider(
+                    activeColor: c,
+                    min: 0,
+                    max: _dur.inSeconds > 0 ? _dur.inSeconds.toDouble() : 1,
+                    value: _pos.inSeconds.toDouble().clamp(0, _dur.inSeconds > 0 ? _dur.inSeconds.toDouble() : 1),
+                    onChanged: (val) => _player.seek(Duration(seconds: val.toInt())),
+                  ),
+                ],
+              ),
+            ),
+          NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home), label: 'Inicio'),
+              NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
+              NavigationDestination(icon: Icon(Icons.library_music), label: 'Biblioteca'),
+              NavigationDestination(icon: Icon(Icons.people), label: 'Amigos'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

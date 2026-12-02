@@ -91,25 +91,21 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<String?> _getPipedAudioUrl(String videoId) async {
-    const instances = [
-      'https://kavin.rocks',
-      'https://private.coffee',
-      'https://adminforge.de',
+    Future<String?> _getFallbackAudioUrl(String videoId) async {
+    const invidious = [
+      'https://inv.nadeko.net',
+      'https://invidiuos.nerdvpn.de',
+      'https://iv.ggtyler.dev',
+
     ];
-    for (final base in instances) {
+    for (final base in invidious) {
       try {
-        final res = await http.get(Uri.parse('$base/streams/$videoId')).timeout(const Duration(seconds: 6));
+        final res = await http.get(Uri.parse('$base/api/v1/videos/$videoId')).timeout(const Duration(seconds: 6));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
-          final streams = (data['audioStreams'] as List?) ?? [];
-          if (streams.isNotEmpty) {
-            final mp4 = streams.firstWhere(
-              (s) => (s['mimeType'] ?? '').toString().contains('mp4'),
-              orElse: () => streams.first,
-            );
-            return mp4['url']?.toString();
-          }
+          final formats = (data['adaptiveFormats'] as List?) ?? [];
+          final audios = formats.where((f) => (f['type'] ?? '').toString().startsWith('audio/mp4')).toList();
+          if (audios.isNotEmpty) return audios.first['url']?.toString();
         }
       } catch (_) {}
     }
@@ -123,18 +119,18 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       String? url;
-      try {
-        final m = await _yt.videos.streams.getManifest(
-          v.id,
-          ytClients: [YoutubeApiClient.androidVr],
-        );
-        final mp4Streams = m.audioOnly.where((s) => s.container.name == 'mp4');
-        final info = mp4Streams.isNotEmpty ? mp4Streams.withHighestBitrate() : m.audioOnly.withHighestBitrate();
-        url = info.url.toString();
-      } catch (_) {}
+      for (final client in [YoutubeApiClient.ios, YoutubeApiClient.tv, YoutubeApiClient.androidVr]) {
+        try {
+          final m = await _yt.videos.streams.getManifest(v.id, ytClients: [client]);
+          final mp4 = m.audioOnly.where((s) => s.container.name == 'mp4');
+          final info = mp4.isNotEmpty ? mp4.withHighestBitrate() : m.audioOnly.withHighestBitrate();
+          url = info.url.toString();
+          if (url.isNotEmpty) break;
+        } catch (_) {}
+      }
 
-      url ??= await _getPipedAudioUrl(v.id.value);
-      if (url == null) throw 'No se encontro enlace de audio';
+      url ??= await _getFallbackAudioUrl(v.id.value);
+      if (url == null || url.isEmpty) throw 'No se encontro audio disponible';
 
       await _player.setUrl(url);
       await _player.play();
@@ -146,6 +142,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _loadingAudio = false);
     }
   }
+
 
   @override
   Widget build(BuildContext context) {

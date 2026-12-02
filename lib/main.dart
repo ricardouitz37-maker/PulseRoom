@@ -95,8 +95,19 @@ class _HomePageState extends State<HomePage> {
       _loadingAudio = true;
     });
     try {
-      final m = await _yt.videos.streamsClient.getManifest(v.id);
-      await _player.setUrl(m.audioOnly.withHighestBitrate().url.toString());
+      final m = await _yt.videos.streams.getManifest(
+        v.id,
+        ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
+      );
+      final info = m.audioOnly.withHighestBitrate();
+      await _player.setAudioSource(
+        AudioSource.uri(
+          info.url,
+          headers: const {
+            'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip',
+          },
+        ),
+      );
       await _player.play();
     } catch (e) {
       if (mounted) {

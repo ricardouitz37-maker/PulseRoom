@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:http/http.dart' as http;
 
 void main() => runApp(const PulseRoomApp());
 
@@ -89,25 +91,52 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<String?> _getPipedAudioUrl(String videoId) async {
+    const instances = [
+      'https://kavin.rocks',
+      'https://private.coffee',
+      'https://adminforge.de',
+    ];
+    for (final base in instances) {
+      try {
+        final res = await http.get(Uri.parse('$base/streams/$videoId')).timeout(const Duration(seconds: 6));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          final streams = (data['audioStreams'] as List?) ?? [];
+          if (streams.isNotEmpty) {
+            final mp4 = streams.firstWhere(
+              (s) => (s['mimeType'] ?? '').toString().contains('mp4'),
+              orElse: () => streams.first,
+            );
+            return mp4['url']?.toString();
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
   Future<void> _play(Video v) async {
     setState(() {
       _current = v;
       _loadingAudio = true;
     });
     try {
-      final m = await _yt.videos.streams.getManifest(
-        v.id,
-        ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
-      );
-      final info = m.audioOnly.withHighestBitrate();
-      await _player.setAudioSource(
-        AudioSource.uri(
-          info.url,
-          headers: const {
-            'User-Agent': 'com.google.android.youtube/19.29.37 (Linux; U; Android 14) gzip',
-          },
-        ),
-      );
+      String? url;
+      try {
+        final m = await _yt.videos.streams.getManifest(
+          v.id,
+          ytClients: [YoutubeApiClient.androidVr],
+        );
+        final mp4Streams = m.audioOnly.where((s) => s.container == StreamContainer.mp4);
+        final info = mp4Streams.isNotEmpty ? mp4Streams.withHighestBitrate() : m.audioOnly.withHighestBitrate();
+        url = info.url.toString();
+      } catch (_) {}
+
+      url ??= await _getPipedAudioUrl(v.id.value);
+      if (url == null) throw 'No se encontró enlace de audio disponible';
+
+      await _player.setUrl(url);
       await _player.play();
     } catch (e) {
       if (mounted) {
@@ -247,13 +276,3 @@ class _HomePageState extends State<HomePage> {
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: const [
               NavigationDestination(icon: Icon(Icons.home), label: 'Inicio'),
-              NavigationDestination(icon: Icon(Icons.search), label: 'Buscar'),
-              NavigationDestination(icon: Icon(Icons.library_music), label: 'Biblioteca'),
-              NavigationDestination(icon: Icon(Icons.people), label: 'Amigos'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}

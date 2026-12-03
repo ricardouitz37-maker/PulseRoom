@@ -24,6 +24,8 @@ jobs:
           fi
           sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><application/' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
+      - name: Corregir Proguard en plugins Android
+        run: find ~/.pub-cache -name "build.gradle" -exec sed -i "s/proguard-android.txt/proguard-android-optimize.txt/g" {} +
       - run: flutter build apk --release
       - name: Subir APK listo
         uses: actions/upload-artifact@v4

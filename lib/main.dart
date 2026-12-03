@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
+import 'dart:async';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 void main() => runApp(const PulseRoomApp());
 
@@ -92,50 +94,39 @@ class _HomePageState extends State<HomePage> {
   }
 
 
-  Future<String?> _getStreamUrl(Video v) async {
-    for (final client in [YoutubeApiClient.tv, YoutubeApiClient.ios]) {
-      try {
-        final m = await _yt.videos.streams.getManifest(v.id, ytClients: [client]);
-        final mp4 = m.audioOnly.where((s) => s.container.name == 'mp4');
-        final info = mp4.isNotEmpty ? mp4.withHighestBitrate() : m.audioOnly.withHighestBitrate();
-        if (info.url.toString().isNotEmpty) return info.url.toString();
-      } catch (_) {}
+    Future<String?> _getStreamUrl(Video v) async {
+    final completer = Completer<String?>();
+    HeadlessInAppWebView? headless;
+
+    headless = HeadlessInAppWebView(
+      initialUrlRequest: URLRequest(
+        url: WebUri.uri(Uri.https('www.youtube.com', '/watch', {'v': v.id.value})),
+      ),
+      initialSettings: InAppWebViewSettings(
+        mediaPlaybackRequiresUserGesture: false,
+        userAgent:
+            'Mozilla/5.0 (Linux; Android 14; Honor 400 Lite) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+      ),
+      shouldInterceptRequest: (controller, request) async {
+        final u = request.url.toString();
+        if (u.contains('videoplayback') && u.contains('mime=audio')) {
+          if (!completer.isCompleted) {
+            completer.complete(u);
+          }
+        }
+        return null;
+      },
+    );
+
+    try {
+      await headless.run();
+      final result = await completer.future.timeout(const Duration(seconds: 12), onTimeout: () => null);
+      return result;
+    } finally {
+      await headless.dispose();
     }
-
-    try {
-      final cleanQuery = v.title.replaceAll(RegExp(r'[\(\)\[\]\|\/]'), ' ').trim();
-      final uri = Uri.https('saavn.dev', '/api/search/songs', {'query': cleanQuery, 'limit': '3'});
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final results = (data['data']?['results'] as List?) ?? [];
-        if (results.isNotEmpty) {
-          final urls = (results.first['downloadUrl'] as List?) ?? [];
-          if (urls.isNotEmpty) return urls.last['url']?.toString();
-        }
-      }
-    } catch (_) {}
-
-    try {
-      final uri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
-        'query': v.title,
-        'app_name': 'PulseRoom',
-      });
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final list = (data['data'] as List?) ?? [];
-        if (list.isNotEmpty) {
-          final id = list.first['id'];
-          return Uri.https('discoveryprovider.audius.co', '/v1/tracks/$id/stream', {
-            'app_name': 'PulseRoom',
-          }).toString();
-        }
-      }
-    } catch (_) {}
-
-    return null;
   }
+
 
   Future<void> _play(Video v) async {
     setState(() {

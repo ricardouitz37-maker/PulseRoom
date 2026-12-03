@@ -92,51 +92,48 @@ class _HomePageState extends State<HomePage> {
   }
 
 
-  Future<String?> _getCobaltAudioUrl(String videoId) async {
-    final ytUrl = Uri.https('www.youtube.com', '/watch', {'v': videoId}).toString();
-    final endpoints = <Uri>[
-      Uri.https('www.kwiatekmiki.com'),
-      Uri.https('cobalt.canine.tools'),
-      Uri.https('c.blahaj.ca'),
-    ];
+  Future<String?> _getStreamUrl(Video v) async {
+    for (final client in [YoutubeApiClient.tvEmbedded, YoutubeApiClient.mediaConnect, YoutubeApiClient.ios]) {
+      try {
+        final m = await _yt.videos.streams.getManifest(v.id, ytClients: [client]);
+        final mp4 = m.audioOnly.where((s) => s.container.name == 'mp4');
+        final info = mp4.isNotEmpty ? mp4.withHighestBitrate() : m.audioOnly.withHighestBitrate();
+        if (info.url.toString().isNotEmpty) return info.url.toString();
+      } catch (_) {}
+    }
 
     try {
-      final dir = await http
-          .get(Uri.https('instances.cobalt.best', '/api/instances.json'))
-          .timeout(const Duration(seconds: 4));
-      if (dir.statusCode == 200) {
-        final list = jsonDecode(dir.body) as List;
-        for (final item in list) {
-          if (item['api'] != null && item['auth'] == false && item['online'] == true) {
-            final raw = item['api'].toString().replaceAll('https://', '').replaceAll('/', '');
-            if (raw.isNotEmpty) endpoints.insert(0, Uri.https(raw));
-          }
+      final cleanQuery = v.title.replaceAll(RegExp(r'[\(\)\[\]\|\/]'), ' ').trim();
+      final uri = Uri.https('saavn.dev', '/api/search/songs', {'query': cleanQuery, 'limit': '3'});
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final results = (data['data']?['results'] as List?) ?? [];
+        if (results.isNotEmpty) {
+          final urls = (results.first['downloadUrl'] as List?) ?? [];
+          if (urls.isNotEmpty) return urls.last['url']?.toString();
         }
       }
     } catch (_) {}
 
-    for (final uri in endpoints.take(6)) {
-      try {
-        final res = await http
-            .post(
-              uri,
-              headers: const {
-                'Accept': 'application/json',
-                'Content-Type': 'application/json',
-              },
-              body: jsonEncode({
-                'url': ytUrl,
-                'downloadMode': 'audio',
-                'audioFormat': 'mp3',
-              }),
-            )
-            .timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body);
-          if (data['url'] != null) return data['url'].toString();
+    try {
+      final uri = Uri.https('discoveryprovider.audius.co', '/v1/tracks/search', {
+        'query': v.title,
+        'app_name': 'PulseRoom',
+      });
+      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final list = (data['data'] as List?) ?? [];
+        if (list.isNotEmpty) {
+          final id = list.first['id'];
+          return Uri.https('discoveryprovider.audius.co', '/v1/tracks/$id/stream', {
+            'app_name': 'PulseRoom',
+          }).toString();
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
+
     return null;
   }
 
@@ -146,8 +143,8 @@ class _HomePageState extends State<HomePage> {
       _loadingAudio = true;
     });
     try {
-      final url = await _getCobaltAudioUrl(v.id.value);
-      if (url == null || url.isEmpty) throw 'Instancias Cobalt ocupadas, intenta de nuevo';
+      final url = await _getStreamUrl(v);
+      if (url == null || url.isEmpty) throw 'No se encontro fuente de audio';
       await _player.setUrl(url);
       await _player.play();
     } catch (e) {
@@ -158,6 +155,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _loadingAudio = false);
     }
   }
+
   
 
   @override

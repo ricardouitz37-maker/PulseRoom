@@ -91,21 +91,49 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-    Future<String?> _getFallbackAudioUrl(String videoId) async {
-    const invidious = [
-      'https://inv.nadeko.net',
-      'https://invidiuos.nerdvpn.de',
-      'https://iv.ggtyler.dev',
 
+  Future<String?> _getCobaltAudioUrl(String videoId) async {
+    final ytUrl = Uri.https('www.youtube.com', '/watch', {'v': videoId}).toString();
+    final endpoints = <Uri>[
+      Uri.https('www.kwiatekmiki.com'),
+      Uri.https('cobalt.canine.tools'),
+      Uri.https('c.blahaj.ca'),
     ];
-    for (final base in invidious) {
+
+    try {
+      final dir = await http
+          .get(Uri.https('instances.cobalt.best', '/api/instances.json'))
+          .timeout(const Duration(seconds: 4));
+      if (dir.statusCode == 200) {
+        final list = jsonDecode(dir.body) as List;
+        for (final item in list) {
+          if (item['api'] != null && item['auth'] == false && item['online'] == true) {
+            final raw = item['api'].toString().replaceAll('https://', '').replaceAll('/', '');
+            if (raw.isNotEmpty) endpoints.insert(0, Uri.https(raw));
+          }
+        }
+      }
+    } catch (_) {}
+
+    for (final uri in endpoints.take(6)) {
       try {
-        final res = await http.get(Uri.parse('$base/api/v1/videos/$videoId')).timeout(const Duration(seconds: 6));
+        final res = await http
+            .post(
+              uri,
+              headers: const {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({
+                'url': ytUrl,
+                'downloadMode': 'audio',
+                'audioFormat': 'mp3',
+              }),
+            )
+            .timeout(const Duration(seconds: 8));
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
-          final formats = (data['adaptiveFormats'] as List?) ?? [];
-          final audios = formats.where((f) => (f['type'] ?? '').toString().startsWith('audio/mp4')).toList();
-          if (audios.isNotEmpty) return audios.first['url']?.toString();
+          if (data['url'] != null) return data['url'].toString();
         }
       } catch (_) {}
     }
@@ -118,20 +146,8 @@ class _HomePageState extends State<HomePage> {
       _loadingAudio = true;
     });
     try {
-      String? url;
-      for (final client in [YoutubeApiClient.ios, YoutubeApiClient.tv, YoutubeApiClient.androidVr]) {
-        try {
-          final m = await _yt.videos.streams.getManifest(v.id, ytClients: [client]);
-          final mp4 = m.audioOnly.where((s) => s.container.name == 'mp4');
-          final info = mp4.isNotEmpty ? mp4.withHighestBitrate() : m.audioOnly.withHighestBitrate();
-          url = info.url.toString();
-          if (url.isNotEmpty) break;
-        } catch (_) {}
-      }
-
-      url ??= await _getFallbackAudioUrl(v.id.value);
-      if (url == null || url.isEmpty) throw 'No se encontro audio disponible';
-
+      final url = await _getCobaltAudioUrl(v.id.value);
+      if (url == null || url.isEmpty) throw 'Instancias Cobalt ocupadas, intenta de nuevo';
       await _player.setUrl(url);
       await _player.play();
     } catch (e) {
@@ -142,7 +158,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _loadingAudio = false);
     }
   }
-
+  
 
   @override
   Widget build(BuildContext context) {

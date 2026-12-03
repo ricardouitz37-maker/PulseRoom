@@ -119,15 +119,35 @@ class _HomePageState extends State<HomePage> {
         if (res.statusCode != 200) continue;
 
         final data = jsonDecode(res.body);
-        final streams = List<Map<String, dynamic>>.from(
+
+        // 1) Solo audio (si el servidor lo trae)
+        final audio = List<Map<String, dynamic>>.from(
             ((data['audioStreams'] as List?) ?? [])
                 .map((e) => Map<String, dynamic>.from(e)));
-        if (streams.isEmpty) continue;
+        if (audio.isNotEmpty) {
+          audio.sort((a, b) => ((b['bitrate'] ?? 0) as int)
+              .compareTo((a['bitrate'] ?? 0) as int));
+          final url = audio.first['url'] as String?;
+          if (url != null && url.isNotEmpty) return url;
+        }
 
-        streams.sort((a, b) =>
-            ((b['bitrate'] ?? 0) as int).compareTo((a['bitrate'] ?? 0) as int));
-        final url = streams.first['url'] as String?;
-        if (url != null && url.isNotEmpty) return url;
+        // 2) Si no hay audio solo, usa un stream combinado (audio+video, 360p).
+        //    just_audio reproduce solo el sonido.
+        final videos = List<Map<String, dynamic>>.from(
+            ((data['videoStreams'] as List?) ?? [])
+                .map((e) => Map<String, dynamic>.from(e)));
+        for (final s in videos) {
+          final fmt = (s['format'] ?? '').toString();
+          final mime = (s['mimeType'] ?? '').toString();
+          final url = s['url'] as String?;
+          if (s['videoOnly'] == false &&
+              fmt == 'MPEG_4' &&
+              mime.startsWith('video/mp4') &&
+              url != null &&
+              url.isNotEmpty) {
+            return url;
+          }
+        }
       } catch (_) {
         // este servidor falló, prueba el siguiente
       }

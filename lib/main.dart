@@ -93,20 +93,31 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-
-    Future<String?> _getStreamUrl(Video v) async {
+      Future<String?> _getStreamUrl(Video v) async {
     final completer = Completer<String?>();
     HeadlessInAppWebView? headless;
 
     headless = HeadlessInAppWebView(
       initialUrlRequest: URLRequest(
-        url: WebUri.uri(Uri.https('www.youtube.com', '/watch', {'v': v.id.value})),
+        url: WebUri.uri(Uri.https('www.youtube-nocookie.com', '/embed/${v.id.value}', {
+          'autoplay': '1',
+          'playsinline': '1',
+        })),
       ),
       initialSettings: InAppWebViewSettings(
         mediaPlaybackRequiresUserGesture: false,
-        userAgent:
-            'Mozilla/5.0 (Linux; Android 14; Honor 400 Lite) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+        javaScriptEnabled: true,
       ),
+      onLoadStop: (controller, url) async {
+        await controller.evaluateJavascript(source: """
+          setInterval(function() {
+            var btn = document.querySelector('.ytp-large-play-button, button[aria-label*="Play"], video');
+            if (btn && btn.click) btn.click();
+            var vid = document.querySelector('video');
+            if (vid && vid.paused) vid.play();
+          }, 500);
+        """);
+      },
       shouldInterceptRequest: (controller, request) async {
         final u = request.url.toString();
         if (u.contains('videoplayback') && u.contains('mime=audio')) {
@@ -120,13 +131,11 @@ class _HomePageState extends State<HomePage> {
 
     try {
       await headless.run();
-      final result = await completer.future.timeout(const Duration(seconds: 12), onTimeout: () => null);
-      return result;
+      return await completer.future.timeout(const Duration(seconds: 12), onTimeout: () => null);
     } finally {
       await headless.dispose();
     }
   }
-
 
   Future<void> _play(Video v) async {
     setState(() {
@@ -136,7 +145,14 @@ class _HomePageState extends State<HomePage> {
     try {
       final url = await _getStreamUrl(v);
       if (url == null || url.isEmpty) throw 'No se encontro fuente de audio';
-      await _player.setUrl(url);
+      await _player.setAudioSource(
+        AudioSource.uri(
+          Uri.parse(url),
+          headers: const {
+            'Referer': 'https://www.youtube-nocookie.com/',
+          },
+        ),
+      );
       await _player.play();
     } catch (e) {
       if (mounted) {
@@ -147,6 +163,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+    
   
 
   @override

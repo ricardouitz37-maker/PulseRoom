@@ -93,7 +93,7 @@ class _HomePageState extends State<HomePage> {
 
 
   Future<String?> _getStreamUrl(Video v) async {
-    for (final client in [YoutubeApiClient.tvEmbedded, YoutubeApiClient.mediaConnect, YoutubeApiClient.ios]) {
+    for (final client in [YoutubeApiClient.tvEmbedded, YoutubeApiClient.ios]) {
       try {
         final m = await _yt.videos.streams.getManifest(v.id, ytClients: [client]);
         final mp4 = m.audioOnly.where((s) => s.container.name == 'mp4');

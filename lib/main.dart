@@ -107,16 +107,23 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  String _log = '';
+
   /// 1) Intenta con servidores Piped.
   /// 2) Si todos fallan, intenta con youtube_explode_dart.
   Future<String?> _getStreamUrl(Video v) async {
+    _log = '';
     // --- Piped ---
     for (final api in kPipedApis) {
+      final host = Uri.parse(api).host.replaceFirst('pipedapi.', '');
       try {
         final res = await http
             .get(Uri.parse('$api/streams/${v.id.value}'))
-            .timeout(const Duration(seconds: 10));
-        if (res.statusCode != 200) continue;
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) {
+          _log += '$host:${res.statusCode} ';
+          continue;
+        }
 
         final data = jsonDecode(res.body);
 
@@ -131,25 +138,25 @@ class _HomePageState extends State<HomePage> {
           if (url != null && url.isNotEmpty) return url;
         }
 
-        // 2) Si no hay audio solo, usa un stream combinado (audio+video, 360p).
-        //    just_audio reproduce solo el sonido.
+        // 2) Si no hay audio solo, usa un stream combinado (audio+video).
         final videos = List<Map<String, dynamic>>.from(
             ((data['videoStreams'] as List?) ?? [])
                 .map((e) => Map<String, dynamic>.from(e)));
         for (final s in videos) {
-          final fmt = (s['format'] ?? '').toString();
           final mime = (s['mimeType'] ?? '').toString();
           final url = s['url'] as String?;
+          final fmt = (s['format'] ?? '').toString();
           if (s['videoOnly'] == false &&
-              fmt == 'MPEG_4' &&
-              mime.startsWith('video/mp4') &&
+              fmt != 'HLS' &&
+              mime.startsWith('video/') &&
               url != null &&
               url.isNotEmpty) {
             return url;
           }
         }
-      } catch (_) {
-        // este servidor falló, prueba el siguiente
+        _log += '$host:sin-streams(a${audio.length}/v${videos.length}) ';
+      } catch (e) {
+        _log += '$host:${e.runtimeType} ';
       }
     }
 
@@ -164,7 +171,9 @@ class _HomePageState extends State<HomePage> {
             .getManifest(v.id, ytClients: clientes);
         if (manifest.audioOnly.isEmpty) continue;
         return manifest.audioOnly.withHighestBitrate().url.toString();
-      } catch (_) {}
+      } catch (e) {
+        _log += 'yt:${e.runtimeType} ';
+      }
     }
     return null;
   }
@@ -178,7 +187,7 @@ class _HomePageState extends State<HomePage> {
     });
     try {
       final url = await _getStreamUrl(v);
-      if (url == null || url.isEmpty) throw 'No se encontro fuente de audio';
+      if (url == null || url.isEmpty) throw 'No se encontro fuente de audio [$_log]';
       await _player.setAudioSource(AudioSource.uri(Uri.parse(url)));
       await _player.play();
     } catch (e) {

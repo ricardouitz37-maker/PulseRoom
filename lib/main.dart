@@ -1,8 +1,25 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 import 'package:just_audio/just_audio.dart';
 
 void main() => runApp(const PulseRoomApp());
+
+// Servidores Piped (se prueban en orden hasta que uno responda)
+const List<String> kPipedApis = [
+  'https://api.piped.private.coffee',
+  'https://pipedapi.kavin.rocks',
+  'https://pipedapi-libre.kavin.rocks',
+  'https://api.piped.yt',
+  'https://pipedapi.leptons.xyz',
+  'https://pipedapi.nosebs.ru',
+  'https://piped-api.privacy.com.de',
+  'https://pipedapi.adminforge.de',
+  'https://pipedapi.drgns.space',
+  'https://pipedapi.owo.si',
+  'https://pipedapi.ducks.party',
+];
 
 class PulseRoomApp extends StatefulWidget {
   const PulseRoomApp({super.key});
@@ -90,14 +107,46 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// Obtiene la URL directa del audio con youtube_explode_dart.
+  /// 1) Intenta con servidores Piped.
+  /// 2) Si todos fallan, intenta con youtube_explode_dart.
   Future<String?> _getStreamUrl(Video v) async {
-    final manifest = await _yt.videos.streamsClient.getManifest(
-      v.id,
-      ytClients: [YoutubeApiClient.androidVr, YoutubeApiClient.ios],
-    );
-    if (manifest.audioOnly.isEmpty) return null;
-    return manifest.audioOnly.withHighestBitrate().url.toString();
+    // --- Piped ---
+    for (final api in kPipedApis) {
+      try {
+        final res = await http
+            .get(Uri.parse('$api/streams/${v.id.value}'))
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode != 200) continue;
+
+        final data = jsonDecode(res.body);
+        final streams = List<Map<String, dynamic>>.from(
+            ((data['audioStreams'] as List?) ?? [])
+                .map((e) => Map<String, dynamic>.from(e)));
+        if (streams.isEmpty) continue;
+
+        streams.sort((a, b) =>
+            ((b['bitrate'] ?? 0) as int).compareTo((a['bitrate'] ?? 0) as int));
+        final url = streams.first['url'] as String?;
+        if (url != null && url.isNotEmpty) return url;
+      } catch (_) {
+        // este servidor falló, prueba el siguiente
+      }
+    }
+
+    // --- Respaldo: youtube_explode_dart ---
+    final intentos = <List<YoutubeApiClient>>[
+      [YoutubeApiClient.androidVr],
+      [YoutubeApiClient.ios],
+    ];
+    for (final clientes in intentos) {
+      try {
+        final manifest = await _yt.videos.streamsClient
+            .getManifest(v.id, ytClients: clientes);
+        if (manifest.audioOnly.isEmpty) continue;
+        return manifest.audioOnly.withHighestBitrate().url.toString();
+      } catch (_) {}
+    }
+    return null;
   }
 
   Future<void> _play(Video v) async {
